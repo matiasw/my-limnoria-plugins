@@ -620,7 +620,7 @@ class SpiffyTitles(callbacks.Plugin):
                         text = text.lstrip("\x02").lstrip("^").strip()
                         return (text, is_redirect)
                 # Check the content type
-                content_type = request.headers.get("content-type").split(";")[0].strip()
+                content_type = request.headers.get("content-type", "").split(";")[0].strip()
                 acceptable_types = self.registryValue("default.mimeTypes")
                 log.debug("SpiffyTitles: content type %s" % (content_type))
                 if content_type in acceptable_types:
@@ -654,10 +654,10 @@ class SpiffyTitles(callbacks.Plugin):
                 return self.get_source_by_url(url_wschema, channel, network)
         except requests.exceptions.Timeout as e:
             log.error("SpiffyTitles Timeout: %s" % (str(e)))
-            self.get_source_by_url(url, channel, network, retries + 1)
+            return self.get_source_by_url(url, channel, network, retries + 1)
         except requests.exceptions.ConnectionError as e:
             log.error("SpiffyTitles ConnectionError: %s" % (str(e)))
-            self.get_source_by_url(url, channel, network, retries + 1)
+            return self.get_source_by_url(url, channel, network, retries + 1)
         except requests.exceptions.HTTPError as e:
             log.error("SpiffyTitles HTTPError: %s" % (str(e)))
             text = self.registryValue("badLinkText", channel=channel, network=network)
