@@ -389,6 +389,8 @@ class SpiffyTitles(callbacks.Plugin):
         Retrieves the title of a website based on the URL provided
         """
         info = urlparse(url)
+        if not info.netloc and not info.scheme:
+            info = urlparse("http://" + url)
         domain = info.netloc
         title = None
         """
@@ -987,10 +989,15 @@ class SpiffyTitles(callbacks.Plugin):
         Get YouTube channel ID from URL
         """
         try:
-            parsed_url = urlparse(url)
+            parsed_url = info
+            if not parsed_url.netloc:
+                parsed_url = urlparse("http://" + url)
 
             if 'youtube.com' in parsed_url.netloc:
-                path_parts = parsed_url.path.split('/')
+                path_parts = parsed_url.path.rstrip('/').split('/')
+                if len(path_parts) > 2 and path_parts[-1] == 'live':
+                    path_parts.pop()
+                channel_path = '/'.join(path_parts)
                 # URL of the form https://www.youtube.com/user/username:
                 if 'user' in path_parts:
                     username = path_parts[path_parts.index('user') + 1]
@@ -1018,8 +1025,8 @@ class SpiffyTitles(callbacks.Plugin):
                 elif 'channel' in path_parts:
                     return path_parts[path_parts.index('channel') + 1]
                 # handle https://www.youtube.com/@GoogleDevelopers style URLs:
-                elif "@" in parsed_url.path:
-                    handle = parsed_url.path.split("@")[1]
+                elif "@" in channel_path:
+                    handle = channel_path.split("@", 1)[1]
                     # Step 1: search for the channel by handle or name
                     search_url = "https://www.googleapis.com/youtube/v3/search"
                     log.debug("SpiffyTitles: searching for channel handle %s" % handle)
@@ -1046,6 +1053,32 @@ class SpiffyTitles(callbacks.Plugin):
                 # handle https://www.youtube.com/<channelname> style URLs (no @, user, or channel)
                 elif len(path_parts) == 2 and path_parts[1] and not path_parts[1].startswith(("@", "user", "channel")):
                     channel_name = path_parts[1]
+                    api_url = "https://www.googleapis.com/youtube/v3/channels"
+                    for parameter, identifier in (
+                        ("forUsername", channel_name),
+                        ("forHandle", "@" + channel_name),
+                    ):
+                        try:
+                            request = requests.get(
+                                api_url,
+                                timeout=self.timeout,
+                                proxies=self.proxies,
+                                params={
+                                    "part": "id",
+                                    parameter: identifier,
+                                    "key": api_key,
+                                },
+                            )
+                            request.raise_for_status()
+                            data = request.json()
+                            if data.get("items"):
+                                return data["items"][0]["id"]
+                        except (
+                            requests.exceptions.RequestException,
+                            requests.exceptions.HTTPError,
+                        ) as e:
+                            log.error("SpiffyTitles: YouTube Error: {0}".format(e))
+
                     search_url = "https://www.googleapis.com/youtube/v3/search"
                     log.debug(f"SpiffyTitles: searching for channel name {channel_name}")
                     try:
